@@ -1,0 +1,12 @@
+# Local-only files
+.DS_Store
+.env
+.env.*
+*.pdf
+*.xlsx
+*.csv
+*.json
+*.zip
+backups/
+private/
+node_modules/
