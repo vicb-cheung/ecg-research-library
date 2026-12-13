@@ -166,16 +166,17 @@ body:has(.drawer.open),body:has(dialog[open]){overflow:hidden}
 .sketch img{display:block;object-fit:contain}
 /* Each normalized SVG stroke grows from both ends towards the centre. */
 .chart [data-ends] path{
- --space:calc(var(--heart,1) * var(--rest-gap,18));
+ --remaining:calc(var(--untraced,1) + var(--spread,0) * var(--phase,0));
+ --space:calc(var(--remaining) * var(--rest-gap,18));
  --reach:calc(50 - var(--space));
  stroke-dasharray:var(--reach) calc(2 * var(--space)) var(--reach) 100;
 }
 #plate.revealed .engraving{visibility:hidden}
 #plate.revealed .sketch img,#plate.revealed .engraving:before{animation-play-state:paused}
 html:not(.still) #plate .streams{opacity:var(--flow,1)}
-@media screen and (min-width:721px) and (min-height:540px){
+@media screen and (min-width:721px){
  /* The header scrolls away first. Keep the circle in view until the reveal ends. */
- html:not(.still) .main{--hold:146px}
+ html:not(.still) .main{--hold:clamp(286px,36vh,354px)}
  html:not(.still) #libraryPanel{position:sticky;top:0}
  html:not(.still) #libraryPanel:not([hidden]) + .holdSpace{height:var(--hold)}
 }
@@ -654,11 +655,31 @@ new MutationObserver(syncSignal).observe($('addPaperDialog'),{attributes:true,at
 const plate=$('plate'),chart=$('chart'),ink=plate.querySelector('.sketch')
 let lastImpact=-Infinity,px=0,py=0,movement=0,goalX=0,goalY=0
 let frameId=0,then=0,gravity=0,driftX=0,driftY=0,extent=1
-let revealStart=0,revealRange=218,drawn=-1,manualReveal=0,manualTween=null
+let revealStart=0,revealRange=366,drawn=-1,manualReveal=0,manualTween=null
+let revealPosition=0,revealVelocity=0
 const clampUnit=x=>Math.max(0,Math.min(1,x))
+// Follow native scroll input, filtering only the artwork. The exact critically
+// damped step gives the same motion across refresh rates and does not bounce.
+function followCover(time){
+ const goal=paused||view!=='library'?0:clampUnit((scrollY-revealStart)/revealRange)
+ if(paused||!inFrame||document.hidden||current||view!=='library'||!then){
+  revealPosition=goal;revealVelocity=0
+  return
+ }
+ const gap=time-then
+ const dt=gap>90?16.67:Math.max(0,gap)
+ const tau=58,decay=Math.exp(-dt/tau)
+ const offset=revealPosition-goal
+ const impulse=(revealVelocity+offset/tau)*dt
+ revealPosition=goal+(offset+impulse)*decay
+ revealVelocity=(revealVelocity-impulse/tau)*decay
+ if(Math.abs(revealPosition-goal)+tau*Math.abs(revealVelocity)<.00025){
+  revealPosition=goal;revealVelocity=0
+ }else requestInk()
+}
 function coverProgress(){
  if(paused)return 0
- const t=clampUnit((scrollY-revealStart)/revealRange)
+ const t=clampUnit(revealPosition)
  return t*t*(3-2*t)
 }
 function showConnections(time){
@@ -671,7 +692,11 @@ function showConnections(time){
  const progress=manualReveal+(1-manualReveal)*coverProgress()
  if(progress===drawn)return
  drawn=progress
+ // A small difference in timing between adjacent strands is most visible
+ // halfway through. Both ends share the same resting shape in either direction.
  plate.style.setProperty('--heart',(1-progress).toFixed(4))
+ chart.style.setProperty('--untraced',(1-progress).toFixed(4))
+ chart.style.setProperty('--spread',(progress*(1-progress)*.24).toFixed(4))
  plate.style.setProperty('--size',(1-.17*progress).toFixed(4))
  plate.style.setProperty('--flow',(.57+.43*progress).toFixed(3))
  const complete=progress>=.99995
@@ -703,6 +728,7 @@ function requestInk(){
 function positionInk(time){
  frameId=0
  const slide=updateScroll()
+ followCover(time)
  showConnections(time)
  const elapsed=Math.min(48,Math.max(5,time-then||16));then=time
  if(paused||view!=='library'){
@@ -775,8 +801,11 @@ function measurePlate(){
  const shift=hold?Math.max(0,Math.min(hold,-document.querySelector('.main').getBoundingClientRect().top)):0
  extent=Math.max(200,box.bottom+scrollY-shift)
  // On short phones the illustration may start below the fold.
- revealStart=hold?0:Math.max(0,extent-innerHeight+12)
- revealRange=hold?218:Math.max(160,Math.min(290,box.height*.74))
+ revealStart=hold?0:Math.max(0,Math.min(extent-innerHeight+12,extent-box.height-258))
+ // Leave a little space at the end to see the finished diagram. On phones
+ // use the distance available above the figure instead of pinning the text.
+ const visibleTravel=extent-box.height-revealStart
+ revealRange=hold?hold+42:Math.max(245,Math.min(396,box.height*1.08,visibleTravel-14))
  requestInk()
 }
 $('spread').addEventListener('pointermove',trackHand,{passive:true})
@@ -794,7 +823,6 @@ plateObserver.observe(document.querySelector('.holdSpace'))
 window.addEventListener('resize',measurePlate,{passive:true})
 new ResizeObserver(requestInk).observe(document.body)
 window.addEventListener('scroll',requestInk,{passive:true})
-window.addEventListener('resize',measurePlate)
 measurePlate()
 
 setMotion(paused)
@@ -855,7 +883,8 @@ function drawChart(){
    const cp2=coords(103+35*Math.sin(z*Math.PI),aj+.49)
    const d='M'+b1+'C'+cp1+' '+cp2+' '+b2
    const gap=12+8*Math.sin(z*Math.PI)+1.5*Math.sin(i+j+t)
-   lines+='<path pathLength="100" style="--rest-gap:'+gap.toFixed(2)+'" d="'+d+'"/>'
+   const phase=Math.sin(2.7*z+i*.71+j*.43)
+   lines+='<path pathLength="100" style="--rest-gap:'+gap.toFixed(2)+';--phase:'+phase.toFixed(3)+'" d="'+d+'"/>'
    if(lit && t%Math.max(2,Math.ceil(strands/(chosen.length?8:3)))===0){
     trails+='<path d="'+d+'" pathLength="100" stroke="#9a201c" style="animation-delay:-'+((t*13+i*7+j*3)%30)/10+'s"/>'
    }
