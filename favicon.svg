@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>ECG Research Library</title>
+  <rect width="64" height="64" rx="14" fill="#942b23"/>
+  <path fill="#f8f5ec" d="M8 14Q21 11 32 18Q43 11 56 14V49Q44 46 32 53Q20 46 8 49Z"/>
+  <g fill="none" stroke="#942b23" stroke-linecap="round" stroke-linejoin="round">
+    <path stroke-width="4.4" d="M6 34H19L23 38L30 22L36 42L42 30L46 34H58"/>
+    <path stroke-width="3.2" d="M32 47V53"/>
+  </g>
+</svg>
